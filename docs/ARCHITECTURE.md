@@ -22,13 +22,31 @@ love.graphics.setBackgroundColor(7/255, 4/255, 13/255)
 
 The color lives in `src/theme.lua` as the single source for palette values. Glass and lighting effects are drawn on top of it.
 
-## Board and touch size
+## Board, tile size and zoom
 
-The board is 16 x 64 cells. Assumed orientation: 16 columns, 64 rows, scrolling vertically. At 390 pt wide with 8 pt side margins, each cell is about 23 pt. Apple recommends 44 pt tap targets, so plain tapping will be error-prone. Options to settle before building input:
+The board is 16 columns x 64 rows and scrolls in both directions.
 
-1. Pinch zoom with a minimum cell size around 23 pt and a maximum around 44 pt.
-2. A flag-mode toggle button, instead of long-press, to reduce mis-taps.
-3. Landscape 64 x 16 (rejected for now, since the viewport is portrait).
+- Default zoom shows 5 tiles across the 390 pt width. Tile size is 390 / 5 = 78 pt, so the full board is 1248 x 4992 pt. Tiles are large enough for reliable taps.
+- Zoom range: minimum is the zoom where the full board width fits the screen (about 24 pt tiles). Maximum is about 1.5x the default (about 117 pt tiles). Zoom is anchored on the pinch center or cursor.
+- Camera position is clamped so the board edges cannot scroll far past the screen. Pan has momentum on release.
+- Tile size, zoom limits and the 5-across default are constants in `config.lua`.
+
+## Input
+
+All inputs produce the same camera and game actions. `game/input.lua` tells a tap from a drag using a movement threshold of about 10 pt.
+
+| Action | Touch | Mouse / trackpad |
+|---|---|---|
+| Reveal | tap | left click |
+| Flag | long press, or flag-mode toggle then tap | right click, or `F` toggle |
+| Chord | tap a satisfied number | click a satisfied number |
+| Pan | one-finger drag | click-drag, or two-finger trackpad scroll / wheel |
+| Zoom | two-finger pinch (also pans by midpoint movement) | Ctrl + wheel, `+` / `-` keys |
+
+Notes:
+
+- A drag that passes the threshold becomes a pan and never reveals a tile.
+- LÖVE reports trackpad scrolling as `love.wheelmoved` and reports touches through `love.touchpressed`, `touchmoved` and `touchreleased`. Pinch is computed from the distance between the first two active touches. LÖVE 11 may not report a macOS trackpad pinch gesture, so Ctrl + wheel is the desktop zoom. This needs to be checked on a real Mac trackpad.
 
 ## Folder layout
 
@@ -45,10 +63,10 @@ src/
     rng.lua         seedable random
   game/
     game.lua        owns a board and state: ready, playing, won, lost
-    input.lua       tap, long press, drag, pinch -> game actions
+    input.lua       tap, long press, drag, pinch, wheel -> actions
   view/
-    camera.lua      vertical scroll offset, momentum, clamping, zoom
-    board_view.lua  draws only the visible rows
+    camera.lua      x/y offset, zoom, momentum, clamping
+    board_view.lua  draws only the visible rows and columns
     hud.lua         mine counter, timer, flag toggle, restart
     fx.lua          shader setup and canvases
 shaders/            .glsl files (glass, glow, lighting)
@@ -71,11 +89,11 @@ board state -> board_view / hud -> shaders -> screen
 - Revealing a zero cell flood-fills with an iterative queue, not recursion.
 - Flag, unflag, chord (tap a satisfied number to reveal its neighbors).
 - Win when all non-mine cells are revealed. Lose when a mine is revealed.
-- Mine count to be decided (suggested start: about 15% of 1024 cells, so 150).
+- Mine count is 150 (about 15% of 1024 cells), set in `config.lua`.
 
 ## Rendering and performance
 
-- Cull rows outside the camera view. At 64 rows, drawing only 15 to 25 visible rows keeps draw calls low.
+- Cull tiles outside the camera view. At 64 rows, drawing only the visible rows and columns (about 6 x 12 at default zoom, up to 16 x 64 fully zoomed out) keeps draw calls low.
 - Draw cells from one spritebatch or a single mesh, not as separate draw calls.
 - Shaders are GLSL run by LÖVE on the GPU. In v0, start with one cell-glass shader and one full-screen glow pass. Add more only after measuring on a device.
 - Avoid many full-screen blur passes. Mobile GPUs are fill-rate limited.
@@ -85,14 +103,17 @@ board state -> board_view / hud -> shaders -> screen
 
 1. Project skeleton: `conf.lua`, `main.lua`, viewport scaling, background color, runs on mac and linux.
 2. `core/` board and rules with tests.
-3. Board drawn with flat colors, vertical scrolling, tap to reveal and flag.
+3. Board drawn with flat colors, two-axis scrolling and zoom, tap to reveal and flag.
 4. HUD: mine counter, timer, flag toggle, restart, win and lose screens.
 5. Glass cell shader and lighting.
 6. iOS and Android builds, test on real devices.
 
+## Decisions
+
+- Test framework: busted, for `src/core`.
+- Mine count: 150.
+
 ## Open questions
 
-- Confirm 16 columns by 64 rows with vertical scroll.
-- Zoom or fixed cell size?
-- Mine count or density?
-- Test framework: busted (needs a Lua install on both dev machines) or a small in-repo runner.
+- Does a macOS trackpad pinch reach LÖVE? If not, Ctrl + wheel stays as the desktop zoom.
+- Exact maximum zoom.
