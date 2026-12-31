@@ -82,7 +82,7 @@ vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
   float frost = (cloud - 0.5) * 0.10 + (grain - 0.5) * 0.07;
 
   vec3 milk = vec3(0.90, 0.87, 1.0);
-  vec3 rgb = mix(baseColor.rgb, milk, 0.30);
+  vec3 rgb = mix(baseColor.rgb, milk, 0.18);
   rgb *= 0.70 + 0.55 * diffuse * att * 1.6;
   rgb += frost;
   rgb += milk * sheen * att * 0.35;

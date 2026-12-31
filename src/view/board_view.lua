@@ -77,9 +77,17 @@ local function syncState(board)
   stateImage:replacePixels(stateData)
 end
 
--- Reddish-orange flag. Its light is applied by the tile shader.
+-- Reddish-orange flag with a faint halo. Its light on the tiles comes from the tile shader.
 local function drawFlag(cx, cy)
   local f = theme.flag
+  -- Subtle additive halo: stacked translucent circles.
+  love.graphics.setBlendMode("add")
+  local steps = 14
+  for i = steps, 1, -1 do
+    love.graphics.setColor(f.glow[1], f.glow[2], f.glow[3], f.glowAlpha)
+    love.graphics.circle("fill", cx, cy, f.glowRadius * i / steps)
+  end
+  love.graphics.setBlendMode("alpha")
   love.graphics.setColor(f.pole)
   love.graphics.rectangle("fill", cx - 6, cy - 15, 2.5, 30)
   love.graphics.setColor(f.color)
