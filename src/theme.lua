@@ -18,8 +18,14 @@ theme.light = {
 theme.flag = {
   color = { 1.0, 0.42, 0.12 },  -- reddish orange
   pole = { 1.0, 0.78, 0.55 },
-  glow = { 1.0, 0.30, 0.05 },
-  glowRadius = 34,
+  -- The flag is also a steady point light, handled in shaders/tile.glsl.
+  light = {
+    color = { 1.0, 0.45, 0.14 },
+    reachTiles = 4,   -- light fades to zero this many tiles away
+    height = 35,      -- points above the board
+    strength = 0.28,  -- subtle warmth
+    max = 24,         -- must match MAX_FLAGS in the shader
+  },
 }
 
 theme.border = {
