@@ -57,12 +57,15 @@ vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
 
   float a = baseColor.a + frost * 0.8 + sheen * att * 0.12 + diffuse * att * 0.06;
 
-  // Faint seam between tiles: darker line with a slightly milky edge beside it.
+  // Clear tile boundary, independent of the light: a dark groove with a
+  // bright thin line just inside it. Widths are in tile units (1 = 48.75 pt).
   float e = min(min(p.x, 1.0 - p.x), min(p.y, 1.0 - p.y));
-  float seam = 1.0 - smoothstep(0.0, 0.025, e);
-  float edgeGlow = (1.0 - smoothstep(0.0, 0.12, e)) * 0.05;
-  rgb *= 1.0 - 0.35 * seam;
-  a += 0.10 * seam + edgeGlow;
+  float groove = 1.0 - smoothstep(0.018, 0.034, e);                // ~1.5 pt, dark
+  float rim = smoothstep(0.034, 0.05, e) * (1.0 - smoothstep(0.05, 0.085, e)); // ~1.5 pt, bright
+  rgb = mix(rgb, vec3(0.03, 0.01, 0.07), 0.85 * groove);
+  a = mix(a, 0.85, groove);
+  rgb += vec3(0.85, 0.80, 1.0) * rim * 0.30;
+  a += rim * 0.22;
 
   return vec4(rgb, clamp(a, 0.0, 1.0));
 }
