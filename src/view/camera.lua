@@ -54,6 +54,11 @@ function Camera:beginDrag()
   self.sinceMove = 0
 end
 
+-- Cancels momentum, for example when a finger lands on a coasting view.
+function Camera:stop()
+  self.vx, self.vy = 0, 0
+end
+
 function Camera:dragBy(dx, dy, dt)
   if not self.dragging then return end
   local px, py = self.x, self.y

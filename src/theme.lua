@@ -5,7 +5,7 @@ theme.background = { 7 / 255, 4 / 255, 13 / 255 }
 
 theme.tile = {
   covered = { 0.74, 0.66, 0.96, 0.20 }, -- translucent lavender
-  revealed = { 0.17, 0.10, 0.38, 1.0 }, -- dark violet / indigo (not used yet)
+  broken = { 0.17, 0.10, 0.38 }, -- dark violet / indigo
 }
 
 -- Light that orbits the screen center (logical points) from outside the screen.
@@ -13,6 +13,13 @@ theme.light = {
   radius = 620, -- larger than the screen's half-diagonal (~465), so the light is never on screen
   period = 10, -- seconds per orbit
   height = 260,
+}
+
+theme.flag = {
+  color = { 1.0, 0.42, 0.12 },  -- reddish orange
+  pole = { 1.0, 0.78, 0.55 },
+  glow = { 1.0, 0.30, 0.05 },
+  glowRadius = 34,
 }
 
 theme.border = {

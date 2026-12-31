@@ -6,7 +6,7 @@ local theme = require("src.theme")
 
 local BoardView = {}
 
-local shader, mesh
+local shader, mesh, stateData, stateImage, stateVersion
 local time = 0
 
 function BoardView.load()
@@ -20,6 +20,12 @@ function BoardView.load()
     { w, h, cols, rows, 1, 1, 1, 1 },
     { 0, h, 0, rows, 1, 1, 1, 1 },
   }, "fan", "static")
+  -- One texel per tile. The shader reads r as "broken".
+  stateData = love.image.newImageData(cols, rows)
+  stateImage = love.graphics.newImage(stateData)
+  stateImage:setFilter("nearest", "nearest")
+  stateImage:setWrap("clampzero", "clampzero")
+  stateVersion = nil
 end
 
 function BoardView.update(dt)
@@ -58,22 +64,64 @@ local function drawBorder()
   love.graphics.rectangle("line", x, y, bw, bh)
 end
 
-function BoardView.draw(camera)
+local function syncState(board)
+  if stateVersion == board.version then return end
+  stateVersion = board.version
+  for row = 1, board.rows do
+    for col = 1, board.cols do
+      stateData:setPixel(col - 1, row - 1, board:isBroken(col, row) and 1 or 0, 0, 0, 1)
+    end
+  end
+  stateImage:replacePixels(stateData)
+end
+
+-- Reddish-orange flag with an additive glow around it.
+local function drawFlag(cx, cy)
+  local f = theme.flag
+  love.graphics.setBlendMode("add")
+  local steps = 14
+  for i = steps, 1, -1 do
+    local t = i / steps
+    love.graphics.setColor(f.glow[1], f.glow[2], f.glow[3], 0.022)
+    love.graphics.circle("fill", cx, cy, f.glowRadius * t)
+  end
+  love.graphics.setBlendMode("alpha")
+  love.graphics.setColor(f.pole)
+  love.graphics.rectangle("fill", cx - 6, cy - 15, 2.5, 30)
+  love.graphics.setColor(f.color)
+  love.graphics.polygon("fill", cx - 3.5, cy - 15, cx + 15, cy - 7, cx - 3.5, cy + 1)
+  love.graphics.setColor(f.pole[1], f.pole[2], f.pole[3], 0.8)
+  love.graphics.rectangle("fill", cx - 10, cy + 13, 12, 2.5)
+end
+
+function BoardView.draw(camera, board)
   love.graphics.push()
   love.graphics.translate(-camera.x, -camera.y)
 
   drawBorder()
 
+  syncState(board)
   local size = config.tileSize
   local lx, ly = lightScreenPos()
   shader:send("lightPos", { camera.x + lx, camera.y + ly })
   shader:send("lightHeight", theme.light.height)
   shader:send("pitch", size)
   shader:send("baseColor", theme.tile.covered)
+  shader:send("brokenColor", theme.tile.broken)
+  shader:send("gridSize", { config.cols, config.rows })
+  shader:send("stateTex", stateImage)
   love.graphics.setShader(shader)
   love.graphics.setColor(1, 1, 1, 1)
   love.graphics.draw(mesh)
   love.graphics.setShader()
+
+  for row = 1, board.rows do
+    for col = 1, board.cols do
+      if board:isFlagged(col, row) then
+        drawFlag((col - 0.5) * size, (row - 0.5) * size)
+      end
+    end
+  end
 
   love.graphics.pop()
 end
