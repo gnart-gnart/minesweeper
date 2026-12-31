@@ -1,14 +1,16 @@
 -- Draws the board. Reads state, never changes it.
 -- The tiles are one mesh with tile-unit texture coordinates. The GPU clips it
 -- to the screen, and the shader draws the grid from those coordinates.
+-- Flags, numbers and mines are drawn on top, and also feed a baked light field
+-- that the tile shader samples (see src/view/lightfield.lua).
 local config = require("src.config")
 local theme = require("src.theme")
+local LightField = require("src.view.lightfield")
 
 local BoardView = {}
 
-local unpack = table.unpack or unpack
-
-local shader, mesh, stateData, stateImage, stateVersion
+local shader, mesh, stateData, stateImage, lightData, lightImage, syncedVersion, syncedBoard
+local font, fontScale
 local time = 0
 
 function BoardView.load()
@@ -22,12 +24,27 @@ function BoardView.load()
     { w, h, cols, rows, 1, 1, 1, 1 },
     { 0, h, 0, rows, 1, 1, 1, 1 },
   }, "fan", "static")
-  -- One texel per tile. The shader reads r as "broken".
+  -- One texel per tile. The shader reads r as "broken" and g as "exploded".
   stateData = love.image.newImageData(cols, rows)
   stateImage = love.graphics.newImage(stateData)
   stateImage:setFilter("nearest", "nearest")
   stateImage:setWrap("clampzero", "clampzero")
-  stateVersion = nil
+  -- Light field: fieldRes samples per tile, smoothed by linear filtering.
+  local res = theme.emit.fieldRes
+  lightData = love.image.newImageData(cols * res, rows * res)
+  lightImage = love.graphics.newImage(lightData)
+  lightImage:setFilter("linear", "linear")
+  lightImage:setWrap("clamp", "clamp")
+  syncedVersion = nil
+end
+
+-- Text is drawn sharp at any window scale: the font is built at the physical
+-- size and drawn with the scale divided back out. Call after the viewport changes.
+function BoardView.setScale(scale)
+  if fontScale and math.abs(scale - fontScale) / fontScale < 0.01 then return end
+  fontScale = scale
+  font = love.graphics.newFont(math.max(8, math.floor(theme.glyph.fontSize * scale + 0.5)),
+    "normal", love.graphics.getDPIScale())
 end
 
 function BoardView.update(dt)
@@ -66,28 +83,45 @@ local function drawBorder()
   love.graphics.rectangle("line", x, y, bw, bh)
 end
 
+-- Refreshes the state texture and the light field when the board changed.
 local function syncState(board)
-  if stateVersion == board.version then return end
-  stateVersion = board.version
+  if syncedBoard == board and syncedVersion == board.version then return end
+  syncedBoard, syncedVersion = board, board.version
   for row = 1, board.rows do
     for col = 1, board.cols do
-      stateData:setPixel(col - 1, row - 1, board:isBroken(col, row) and 1 or 0, 0, 0, 1)
+      stateData:setPixel(col - 1, row - 1,
+        board:isBroken(col, row) and 1 or 0, board:isExploded(col, row) and 1 or 0, 0, 1)
     end
   end
   stateImage:replacePixels(stateData)
+
+  local res = theme.emit.fieldRes
+  local emitters = LightField.emittersFromBoard(board, theme.emit, config.tileSize)
+  local field = LightField.build(emitters, board.cols, board.rows, config.tileSize, res)
+  for y = 0, field.h - 1 do
+    for x = 0, field.w - 1 do
+      local k = (y * field.w + x) * 3
+      lightData:setPixel(x, y, field.data[k + 1], field.data[k + 2], field.data[k + 3], 1)
+    end
+  end
+  lightImage:replacePixels(lightData)
 end
 
--- Reddish-orange flag with a faint halo. Its light on the tiles comes from the tile shader.
-local function drawFlag(cx, cy)
-  local f = theme.flag
-  -- Subtle additive halo: stacked translucent circles.
+-- Faint additive halo made of stacked translucent circles.
+local function drawHalo(cx, cy, color, radius, alpha)
   love.graphics.setBlendMode("add")
   local steps = 14
   for i = steps, 1, -1 do
-    love.graphics.setColor(f.glow[1], f.glow[2], f.glow[3], f.glowAlpha)
-    love.graphics.circle("fill", cx, cy, f.glowRadius * i / steps)
+    love.graphics.setColor(color[1], color[2], color[3], alpha)
+    love.graphics.circle("fill", cx, cy, radius * i / steps)
   end
   love.graphics.setBlendMode("alpha")
+end
+
+-- Reddish-orange flag with a faint halo. Its light on the tiles comes from the light field.
+local function drawFlag(cx, cy)
+  local f = theme.flag
+  drawHalo(cx, cy, f.glow, f.glowRadius, f.glowAlpha)
   love.graphics.setColor(f.pole)
   love.graphics.rectangle("fill", cx - 6, cy - 15, 2.5, 30)
   love.graphics.setColor(f.color)
@@ -96,31 +130,43 @@ local function drawFlag(cx, cy)
   love.graphics.rectangle("fill", cx - 10, cy + 13, 12, 2.5)
 end
 
--- Flags that can light the visible area, nearest to the view center first,
--- capped at the shader's limit. Returns a list of {x, y} in board points.
-local function visibleFlagLights(camera, board, reach)
-  local size = config.tileSize
-  local cx, cy = camera.x + config.logicalW / 2, camera.y + config.logicalH / 2
-  local found = {}
-  for row = 1, board.rows do
-    for col = 1, board.cols do
-      if board:isFlagged(col, row) then
-        local x, y = (col - 0.5) * size, (row - 0.5) * size
-        local inX = x > camera.x - reach and x < camera.x + config.logicalW + reach
-        local inY = y > camera.y - reach and y < camera.y + config.logicalH + reach
-        if inX and inY then
-          found[#found + 1] = { x, y, (x - cx) ^ 2 + (y - cy) ^ 2 }
-        end
-      end
-    end
+-- Spiked mine: a dark ball with colored spikes and a pale highlight.
+local function drawMine(cx, cy, def, exploded)
+  local c = def.color
+  local g = theme.glyph
+  drawHalo(cx, cy, c, g.haloRadius * (exploded and 1.5 or 1), g.haloAlpha * (exploded and 1.6 or 1))
+  local r = exploded and 12 or 10
+  love.graphics.setLineStyle("smooth")
+  love.graphics.setLineWidth(2.5)
+  love.graphics.setColor(c[1], c[2], c[3], 1)
+  for k = 0, 7 do
+    local a = k * math.pi / 4
+    love.graphics.line(cx + math.cos(a) * (r - 2), cy + math.sin(a) * (r - 2),
+      cx + math.cos(a) * (r + 7), cy + math.sin(a) * (r + 7))
   end
-  table.sort(found, function(a, b) return a[3] < b[3] end)
-  local lights = {}
-  for i = 1, theme.flag.light.max do
-    local f = found[i]
-    lights[i] = f and { f[1], f[2] } or { 0, 0 }
-  end
-  return lights, math.min(#found, theme.flag.light.max)
+  love.graphics.setColor(0.10, 0.05, 0.14, 1)
+  love.graphics.circle("fill", cx, cy, r)
+  love.graphics.setLineWidth(2)
+  love.graphics.setColor(c[1], c[2], c[3], 1)
+  love.graphics.circle("line", cx, cy, r)
+  love.graphics.setColor(1, 0.92, 0.95, 0.9)
+  love.graphics.circle("fill", cx - r * 0.35, cy - r * 0.35, r * 0.22)
+end
+
+-- Number text, centered on the tile.
+local function drawNumber(cx, cy, n)
+  local c = theme.emit.numbers[n]
+  local g = theme.glyph
+  drawHalo(cx, cy, c, g.haloRadius, g.haloAlpha)
+  local text = tostring(n)
+  love.graphics.push()
+  love.graphics.translate(cx, cy)
+  love.graphics.scale(1 / fontScale)
+  love.graphics.setFont(font)
+  -- Brighter than the light color so it reads as the source.
+  love.graphics.setColor(c[1] + (1 - c[1]) * 0.35, c[2] + (1 - c[2]) * 0.35, c[3] + (1 - c[3]) * 0.35, 1)
+  love.graphics.print(text, -font:getWidth(text) / 2, -font:getHeight() / 2)
+  love.graphics.pop()
 end
 
 function BoardView.draw(camera, board)
@@ -132,6 +178,7 @@ function BoardView.draw(camera, board)
   syncState(board)
   local size = config.tileSize
   local lx, ly = lightScreenPos()
+  local bw, bh = BoardView.boardSize()
   shader:send("lightPos", { camera.x + lx, camera.y + ly })
   shader:send("lightHeight", theme.light.height)
   shader:send("pitch", size)
@@ -139,24 +186,29 @@ function BoardView.draw(camera, board)
   shader:send("brokenColor", theme.tile.broken)
   shader:send("gridSize", { config.cols, config.rows })
   shader:send("stateTex", stateImage)
-  local fl = theme.flag.light
-  local reach = fl.reachTiles * size
-  local lights, count = visibleFlagLights(camera, board, reach)
-  shader:send("flagPos", unpack(lights))
-  shader:send("flagCount", count)
-  shader:send("flagColor", fl.color)
-  shader:send("flagReach", reach)
-  shader:send("flagHeight", fl.height)
-  shader:send("flagStrength", fl.strength)
+  shader:send("lightTex", lightImage)
+  shader:send("boardSize", { bw, bh })
   love.graphics.setShader(shader)
   love.graphics.setColor(1, 1, 1, 1)
   love.graphics.draw(mesh)
   love.graphics.setShader()
 
-  for row = 1, board.rows do
+  -- Glyphs, only for rows near the view.
+  local r1 = math.max(1, math.floor(camera.y / size))
+  local r2 = math.min(board.rows, math.ceil((camera.y + config.logicalH) / size) + 1)
+  for row = r1, r2 do
     for col = 1, board.cols do
+      local cx, cy = (col - 0.5) * size, (row - 0.5) * size
       if board:isFlagged(col, row) then
-        drawFlag((col - 0.5) * size, (row - 0.5) * size)
+        drawFlag(cx, cy)
+      elseif board:isBroken(col, row) then
+        if board:isMine(col, row) then
+          local exploded = board:isExploded(col, row)
+          drawMine(cx, cy, exploded and theme.emit.exploded or theme.emit.mine, exploded)
+        else
+          local n = board:adjacent(col, row)
+          if n > 0 then drawNumber(cx, cy, n) end
+        end
       end
     end
   end
