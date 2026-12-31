@@ -7,6 +7,8 @@ local Board = require("src.core.board")
 local Input = require("src.game.input")
 
 local camera, board, input
+local overFor = 0      -- seconds since the game ended
+local lastTitle
 local mouseDown = false
 local activeTouch = nil
 
@@ -24,33 +26,64 @@ local function sizeWindow()
   love.window.setPosition(math.floor((dw - w) / 2), math.floor((dh - h) / 2))
 end
 
+local function newGame()
+  board = Board.new(config.cols, config.rows, config.mines)
+  overFor = 0
+end
+
+local STATUS = { ready = "tap to start", playing = "", won = "you win! tap to restart", lost = "boom! tap to restart" }
+
+-- Until there is a HUD, the window title shows mines left and the state.
+local function updateTitle()
+  local title = string.format("Minesweeper | mines left %d %s", board:minesLeft(), STATUS[board.state])
+  if title ~= lastTitle then
+    lastTitle = title
+    love.window.setTitle(title)
+  end
+end
+
 function love.load()
   sizeWindow()
   love.graphics.setBackgroundColor(theme.background)
   viewport.resize(love.graphics.getDimensions())
   BoardView.load()
+  BoardView.setScale(viewport.scale)
   local bw, bh = BoardView.boardSize()
   camera = Camera.new({
     viewW = config.logicalW, viewH = config.logicalH,
     worldW = bw, worldH = bh, pad = config.boardPad,
   })
-  board = Board.new(config.cols, config.rows)
+  newGame()
   input = Input.new({
     camera = camera,
     cols = config.cols, rows = config.rows, tileSize = config.tileSize,
-    onBreak = function(c, r) board:breakTile(c, r) end,
+    onBreak = function(c, r)
+      -- After a win or loss, a tap (not right away) starts a new game.
+      if board:isOver() then
+        if overFor > 0.6 then newGame() end
+      else
+        board:breakTile(c, r)
+      end
+    end,
     onFlag = function(c, r) board:toggleFlag(c, r) end,
   })
 end
 
 function love.resize(w, h)
   viewport.resize(w, h)
+  BoardView.setScale(viewport.scale)
 end
 
 function love.update(dt)
   input:update(dt)
   camera:update(dt)
   BoardView.update(dt)
+  overFor = board:isOver() and overFor + dt or 0
+  updateTitle()
+end
+
+function love.keypressed(key)
+  if key == "r" then newGame() end
 end
 
 function love.draw()
