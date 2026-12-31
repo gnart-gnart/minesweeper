@@ -11,6 +11,7 @@ local activeTouch = nil
 function love.load()
   love.graphics.setBackgroundColor(theme.background)
   viewport.resize(love.graphics.getDimensions())
+  BoardView.load()
   local bw, bh = BoardView.boardSize()
   camera = Camera.new({
     viewW = config.logicalW, viewH = config.logicalH,
@@ -24,6 +25,7 @@ end
 
 function love.update(dt)
   camera:update(dt)
+  BoardView.update(dt)
 end
 
 function love.draw()

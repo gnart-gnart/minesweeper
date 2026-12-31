@@ -5,28 +5,43 @@ local theme = require("src.theme")
 
 local BoardView = {}
 
-local function setColor(c, alphaScale)
-  love.graphics.setColor(c[1], c[2], c[3], (c[4] or 1) * (alphaScale or 1))
+local shader
+local time = 0
+
+function BoardView.load()
+  shader = love.graphics.newShader("shaders/tile.glsl")
+end
+
+function BoardView.update(dt)
+  time = time + dt
+end
+
+-- Light position in logical screen coordinates. It orbits the screen center.
+local function lightScreenPos()
+  local l = theme.light
+  local a = (time / l.period) * 2 * math.pi
+  return config.logicalW / 2 + math.cos(a) * l.radiusX,
+         config.logicalH / 2 + math.sin(a) * l.radiusY
 end
 
 -- Visible column/row range (1-based, inclusive) for the camera.
 function BoardView.visibleRange(camera, viewW, viewH)
-  local pitch = config.pitch
-  local c1 = math.max(1, math.floor(camera.x / pitch) + 1)
-  local c2 = math.min(config.cols, math.floor((camera.x + viewW) / pitch) + 1)
-  local r1 = math.max(1, math.floor(camera.y / pitch) + 1)
-  local r2 = math.min(config.rows, math.floor((camera.y + viewH) / pitch) + 1)
+  local size = config.tileSize
+  local c1 = math.max(1, math.floor(camera.x / size) + 1)
+  local c2 = math.min(config.cols, math.floor((camera.x + viewW) / size) + 1)
+  local r1 = math.max(1, math.floor(camera.y / size) + 1)
+  local r2 = math.min(config.rows, math.floor((camera.y + viewH) / size) + 1)
   return c1, c2, r1, r2
 end
 
 function BoardView.boardSize()
-  return config.cols * config.pitch - config.gap, config.rows * config.pitch - config.gap
+  return config.cols * config.tileSize, config.rows * config.tileSize
 end
 
 local function drawBorder()
   local b = theme.border
   local w, h = BoardView.boardSize()
-  local inset = config.gap / 2 + 2 -- sits in the gap just outside the first tiles
+  local inset = 2
   local x, y = -inset, -inset
   local bw, bh = w + inset * 2, h + inset * 2
   love.graphics.setLineStyle("smooth")
@@ -34,15 +49,13 @@ local function drawBorder()
   local steps = b.glowSize
   for i = steps, 1, -1 do
     local t = 1 - i / steps
-    local a = 0.16 * t * t
-    love.graphics.setColor(b.glow[1], b.glow[2], b.glow[3], a)
+    love.graphics.setColor(b.glow[1], b.glow[2], b.glow[3], 0.16 * t * t)
     love.graphics.setLineWidth(1.5)
-    love.graphics.rectangle("line", x - i, y - i, bw + i * 2, bh + i * 2,
-      b.radius + i, b.radius + i)
+    love.graphics.rectangle("line", x - i, y - i, bw + i * 2, bh + i * 2)
   end
-  setColor(b.line)
+  love.graphics.setColor(b.line)
   love.graphics.setLineWidth(1.5)
-  love.graphics.rectangle("line", x, y, bw, bh, b.radius, b.radius)
+  love.graphics.rectangle("line", x, y, bw, bh)
 end
 
 function BoardView.draw(camera, viewW, viewH)
@@ -51,19 +64,19 @@ function BoardView.draw(camera, viewW, viewH)
 
   drawBorder()
 
-  local t = theme.tile
   local c1, c2, r1, r2 = BoardView.visibleRange(camera, viewW, viewH)
-  local size, pitch = config.tileSize, config.pitch
-  love.graphics.setLineWidth(1)
-  for r = r1, r2 do
-    for c = c1, c2 do
-      local x, y = (c - 1) * pitch, (r - 1) * pitch
-      setColor(t.covered)
-      love.graphics.rectangle("fill", x, y, size, size, t.radius, t.radius)
-      setColor(t.coveredEdge)
-      love.graphics.rectangle("line", x + 0.5, y + 0.5, size - 1, size - 1, t.radius, t.radius)
-    end
-  end
+  local size = config.tileSize
+  local lx, ly = lightScreenPos()
+  shader:send("lightPos", { camera.x + lx, camera.y + ly })
+  shader:send("lightHeight", theme.light.height)
+  shader:send("pitch", size)
+  shader:send("baseColor", theme.tile.covered)
+  love.graphics.setShader(shader)
+  love.graphics.setColor(1, 1, 1, 1)
+  -- All visible tiles share one rectangle. The shader finds each tile.
+  love.graphics.rectangle("fill", (c1 - 1) * size, (r1 - 1) * size,
+    (c2 - c1 + 1) * size, (r2 - r1 + 1) * size)
+  love.graphics.setShader()
 
   love.graphics.pop()
 end

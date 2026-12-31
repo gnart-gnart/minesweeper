@@ -26,11 +26,11 @@ The color lives in `src/theme.lua` as the single source for palette values. Glas
 
 The board is 16 columns x 64 rows and scrolls in both directions.
 
-- The view shows 8 tiles across the 390 pt width, gaps included. Pitch (tile + gap) is 390 / 8 = 48.75 pt, with a 6 pt gap and 42.75 pt tiles. The full board is 780 x 3120 pt.
+- The view shows 8 tiles across the 390 pt width. Tiles are square, sharp-cornered and touch each other (no gap), 390 / 8 = 48.75 pt each. The full board is 780 x 3120 pt.
 - Zoom range: minimum is the zoom where the full board width fits the screen (about 24 pt tiles). Maximum is about 1.5x the default (about 117 pt tiles). Zoom is anchored on the pinch center or cursor.
 - The camera shows a 28 pt pad around the board. Dragging past the edge is resisted (rubber band), and a spring pulls the view back on release. Pan has momentum on release.
 - Zoom is deferred. The first version has a fixed scale.
-- Tile size, gap and the 8-across default are constants in `config.lua`.
+- Tile size and the 8-across default are constants in `config.lua`.
 
 ## Input
 
