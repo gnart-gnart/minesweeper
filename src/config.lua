@@ -4,6 +4,11 @@ local config = {}
 config.logicalW = 390
 config.logicalH = 844
 
+-- Initial window scale (1 = 390 x 844). nil picks the largest scale that fits
+-- the desktop, up to maxStartScale. Set a number to force one.
+config.windowScale = nil
+config.maxStartScale = 5
+
 -- Temporarily 8 x 24 while the renderer is built. The plan is 16 x 64.
 config.cols = 8
 config.rows = 24

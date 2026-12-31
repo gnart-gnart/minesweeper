@@ -8,7 +8,22 @@ local camera
 local mouseDown = false
 local activeTouch = nil
 
+-- Open large on big monitors. The logical screen scales up to fit the window.
+local function sizeWindow()
+  local scale = config.windowScale
+  if not scale then
+    local _, dh = love.window.getDesktopDimensions()
+    scale = math.max(1, math.min(config.maxStartScale, (dh * 0.85) / config.logicalH))
+  end
+  local w = math.floor(config.logicalW * scale)
+  local h = math.floor(config.logicalH * scale)
+  love.window.updateMode(w, h, { resizable = true })
+  local dw, dh = love.window.getDesktopDimensions()
+  love.window.setPosition(math.floor((dw - w) / 2), math.floor((dh - h) / 2))
+end
+
 function love.load()
+  sizeWindow()
   love.graphics.setBackgroundColor(theme.background)
   viewport.resize(love.graphics.getDimensions())
   BoardView.load()
