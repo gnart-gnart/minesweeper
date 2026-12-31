@@ -4,8 +4,8 @@ local theme = {}
 theme.background = { 7 / 255, 4 / 255, 13 / 255 }
 
 theme.tile = {
-  covered = { 0.74, 0.66, 0.96, 0.20 }, -- translucent lavender
-  broken = { 0.17, 0.10, 0.38 }, -- dark violet / indigo
+  covered = { 0.68, 0.52, 1.00, 0.25 }, -- translucent lavender, more saturated
+  broken = { 0.17, 0.135, 0.26 }, -- dark, desaturated indigo
 }
 
 -- Light that orbits the screen center (logical points) from outside the screen.
@@ -18,8 +18,17 @@ theme.light = {
 theme.flag = {
   color = { 1.0, 0.42, 0.12 },  -- reddish orange
   pole = { 1.0, 0.78, 0.55 },
-  glow = { 1.0, 0.30, 0.05 },
-  glowRadius = 34,
+  glow = { 1.0, 0.30, 0.05 }, -- subtle additive halo
+  glowRadius = 28,
+  glowAlpha = 0.012,
+  -- The flag is also a steady point light, handled in shaders/tile.glsl.
+  light = {
+    color = { 1.0, 0.36, 0.07 }, -- warm orange
+    reachTiles = 4,   -- light fades to zero this many tiles away
+    height = 35,      -- points above the board
+    strength = 0.34,  -- subtle warmth
+    max = 24,         -- must match MAX_FLAGS in the shader
+  },
 }
 
 theme.border = {

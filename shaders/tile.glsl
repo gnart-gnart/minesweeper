@@ -10,6 +10,15 @@ uniform vec3 brokenColor;
 uniform vec2 gridSize;
 uniform Image stateTex; // one texel per tile, r = broken
 
+// Flag lights: warm point lights, positions in board points.
+const int MAX_FLAGS = 24;
+uniform vec2 flagPos[24];
+uniform float flagCount;
+uniform vec3 flagColor;
+uniform float flagReach;     // points, light fades to zero here
+uniform float flagHeight;    // points above the board
+uniform float flagStrength;
+
 float hash(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
@@ -29,6 +38,10 @@ vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
   vec2 p = fract(uv);                 // position inside the tile, 0..1
   vec2 world = uv * pitch;            // board points
 
+  vec2 cell = min(floor(uv), gridSize - 1.0);
+  float broken = Texel(stateTex, (cell + 0.5) / gridSize).r;
+  float refl = mix(1.0, 0.2, broken);  // broken tiles reflect much less light
+
   // Soft, wide bevel. The normal tilts outward near each side.
   float w = 0.22;
   float aL = 1.0 - smoothstep(0.0, w, p.x);
@@ -47,24 +60,41 @@ vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
   vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
   float sheen = pow(max(dot(n, H), 0.0), 8.0);   // broad and weak, not a hard glint
 
+  // Warm light from flags. Each light fades to zero at flagReach.
+  float warm = 0.0;
+  for (int i = 0; i < MAX_FLAGS; i++) {
+    if (float(i) >= flagCount) break;
+    vec2 d2 = flagPos[i] - world;
+    float d = length(d2);
+    if (d >= flagReach) continue;
+    float t = 1.0 - d / flagReach;
+    vec3 Lf = normalize(vec3(d2, flagHeight));
+    vec3 Hf = normalize(Lf + vec3(0.0, 0.0, 1.0));
+    float df = max(dot(n, Lf), 0.0);
+    float sf = pow(max(dot(n, Hf), 0.0), 8.0);
+    warm += (df * 0.8 + sf * 0.6) * t * t;
+  }
+  warm *= flagStrength;
+
   // Fog and grain: low-frequency clouds plus fine speckle, fixed to the board.
   float cloud = vnoise(world / 14.0) * 0.6 + vnoise(world / 5.0) * 0.4;
   float grain = hash(floor(world * 1.5));
   float frost = (cloud - 0.5) * 0.10 + (grain - 0.5) * 0.07;
 
   vec3 milk = vec3(0.90, 0.87, 1.0);
-  vec3 rgb = mix(baseColor.rgb, milk, 0.30);
+  vec3 rgb = mix(baseColor.rgb, milk, 0.18);
   rgb *= 0.70 + 0.55 * diffuse * att * 1.6;
   rgb += frost;
   rgb += milk * sheen * att * 0.35;
+  rgb += flagColor * warm;
 
-  float a = baseColor.a + frost * 0.8 + sheen * att * 0.12 + diffuse * att * 0.06;
+  float a = baseColor.a + frost * 0.8 + sheen * att * 0.12 + diffuse * att * 0.06 + warm * 0.15;
 
   // Broken tiles are flat dark indigo, with a soft inner shadow on the top and left.
-  vec2 cell = min(floor(uv), gridSize - 1.0);
-  float broken = Texel(stateTex, (cell + 0.5) / gridSize).r;
-  vec3 rgbB = brokenColor * (0.75 + 0.5 * diffuse * att * 1.6) + frost * 0.4;
+  vec3 rgbB = brokenColor * (0.75 + refl * 0.5 * diffuse * att * 1.6) + frost * 0.4;
   rgbB *= 1.0 - 0.45 * max(aT, aL);
+  rgbB += milk * sheen * att * 0.35 * refl;
+  rgbB += flagColor * warm * refl;
   rgb = mix(rgb, rgbB, broken);
   a = mix(a, 0.96, broken);
 
