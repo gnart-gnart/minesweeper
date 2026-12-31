@@ -100,6 +100,10 @@ board state -> board_view / hud -> shaders -> screen
 - Avoid many full-screen blur passes. Mobile GPUs are fill-rate limited.
 - Allocate canvases once at load and reuse them.
 
+## Lighting from tiles
+
+Flags, revealed numbers and mines all emit light. Per-pixel loops over 100+ lights would be too slow on phones, so `view/lightfield.lua` bakes them on the CPU whenever the board changes. Each emitter adds `color * strength * (1 - d/reach)^2` to a texture with 4 samples per tile. The tile shader samples that texture with linear filtering, so the cost per pixel does not depend on the number of lights. It takes the light direction from the texture's gradient and shades the bevel with it, like the orbiting light. Broken tiles reflect 20% as much light as covered ones. Flags reach 4 tiles, numbers 2.5, mines 3.5, the exploded mine 5 (`theme.emit`).
+
 ## Milestones
 
 1. Project skeleton: `conf.lua`, `main.lua`, viewport scaling, background color, runs on mac and linux.
