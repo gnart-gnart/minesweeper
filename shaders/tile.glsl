@@ -6,6 +6,9 @@ uniform vec2 lightPos;
 uniform float lightHeight;
 uniform float pitch;
 uniform vec4 baseColor;
+uniform vec3 brokenColor;
+uniform vec2 gridSize;
+uniform Image stateTex; // one texel per tile, r = broken
 
 float hash(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -57,6 +60,14 @@ vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
 
   float a = baseColor.a + frost * 0.8 + sheen * att * 0.12 + diffuse * att * 0.06;
 
+  // Broken tiles are flat dark indigo, with a soft inner shadow on the top and left.
+  vec2 cell = min(floor(uv), gridSize - 1.0);
+  float broken = Texel(stateTex, (cell + 0.5) / gridSize).r;
+  vec3 rgbB = brokenColor * (0.75 + 0.5 * diffuse * att * 1.6) + frost * 0.4;
+  rgbB *= 1.0 - 0.45 * max(aT, aL);
+  rgb = mix(rgb, rgbB, broken);
+  a = mix(a, 0.96, broken);
+
   // Clear tile boundary, independent of the light: a dark groove with a
   // bright thin line just inside it. Widths are in tile units (1 = 48.75 pt).
   float e = min(min(p.x, 1.0 - p.x), min(p.y, 1.0 - p.y));
@@ -64,7 +75,7 @@ vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
   float rim = smoothstep(0.034, 0.05, e) * (1.0 - smoothstep(0.05, 0.085, e)); // ~1.5 pt, bright
   rgb = mix(rgb, vec3(0.03, 0.01, 0.07), 0.85 * groove);
   a = mix(a, 0.85, groove);
-  rgb += vec3(0.85, 0.80, 1.0) * rim * 0.30;
+  rgb += vec3(0.85, 0.80, 1.0) * rim * 0.30 * (1.0 - 0.6 * broken);
   a += rim * 0.22;
 
   return vec4(rgb, clamp(a, 0.0, 1.0));
