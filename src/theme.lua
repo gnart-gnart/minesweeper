@@ -21,14 +21,32 @@ theme.flag = {
   glow = { 1.0, 0.30, 0.05 }, -- subtle additive halo
   glowRadius = 28,
   glowAlpha = 0.012,
-  -- The flag is also a steady point light, handled in shaders/tile.glsl.
-  light = {
-    color = { 1.0, 0.36, 0.07 }, -- warm orange
-    reachTiles = 4,   -- light fades to zero this many tiles away
-    height = 35,      -- points above the board
-    strength = 0.34,  -- subtle warmth
-    max = 24,         -- must match MAX_FLAGS in the shader
+}
+
+-- Things that light the board. Baked into the light field (see src/view/lightfield.lua).
+-- Reach is in tiles. The light fades to zero at that distance.
+theme.emit = {
+  flag = { color = { 1.0, 0.36, 0.07 }, strength = 0.34, reachTiles = 4 },
+  number = { strength = 0.26, reachTiles = 2.5 },
+  numbers = {
+    { 0.35, 0.65, 1.00 }, -- 1 blue
+    { 0.35, 0.90, 0.50 }, -- 2 green
+    { 1.00, 0.30, 0.32 }, -- 3 red
+    { 0.65, 0.45, 1.00 }, -- 4 violet
+    { 1.00, 0.40, 0.80 }, -- 5 pink
+    { 0.30, 0.90, 0.90 }, -- 6 cyan
+    { 1.00, 0.95, 0.60 }, -- 7 pale yellow
+    { 0.90, 0.90, 0.95 }, -- 8 white
   },
+  mine = { color = { 0.95, 0.25, 0.50 }, strength = 0.36, reachTiles = 3.5 },
+  exploded = { color = { 1.0, 0.15, 0.10 }, strength = 0.70, reachTiles = 5 },
+  fieldRes = 4, -- light field samples per tile
+}
+
+theme.glyph = {
+  fontSize = 30,   -- logical points
+  haloRadius = 24,
+  haloAlpha = 0.010,
 }
 
 theme.border = {
