@@ -1,15 +1,25 @@
 -- Draws the board. Reads state, never changes it.
--- Only the rows and columns inside the camera view are drawn.
+-- The tiles are one mesh with tile-unit texture coordinates. The GPU clips it
+-- to the screen, and the shader draws the grid from those coordinates.
 local config = require("src.config")
 local theme = require("src.theme")
 
 local BoardView = {}
 
-local shader
+local shader, mesh
 local time = 0
 
 function BoardView.load()
   shader = love.graphics.newShader("shaders/tile.glsl")
+  local w, h = BoardView.boardSize()
+  local cols, rows = config.cols, config.rows
+  -- x, y, u, v, r, g, b, a. u and v count tiles, so fract(uv) is the spot in a tile.
+  mesh = love.graphics.newMesh({
+    { 0, 0, 0, 0, 1, 1, 1, 1 },
+    { w, 0, cols, 0, 1, 1, 1, 1 },
+    { w, h, cols, rows, 1, 1, 1, 1 },
+    { 0, h, 0, rows, 1, 1, 1, 1 },
+  }, "fan", "static")
 end
 
 function BoardView.update(dt)
@@ -20,18 +30,8 @@ end
 local function lightScreenPos()
   local l = theme.light
   local a = (time / l.period) * 2 * math.pi
-  return config.logicalW / 2 + math.cos(a) * l.radiusX,
-         config.logicalH / 2 + math.sin(a) * l.radiusY
-end
-
--- Visible column/row range (1-based, inclusive) for the camera.
-function BoardView.visibleRange(camera, viewW, viewH)
-  local size = config.tileSize
-  local c1 = math.max(1, math.floor(camera.x / size) + 1)
-  local c2 = math.min(config.cols, math.floor((camera.x + viewW) / size) + 1)
-  local r1 = math.max(1, math.floor(camera.y / size) + 1)
-  local r2 = math.min(config.rows, math.floor((camera.y + viewH) / size) + 1)
-  return c1, c2, r1, r2
+  return config.logicalW / 2 + math.cos(a) * l.radius,
+         config.logicalH / 2 + math.sin(a) * l.radius
 end
 
 function BoardView.boardSize()
@@ -58,13 +58,12 @@ local function drawBorder()
   love.graphics.rectangle("line", x, y, bw, bh)
 end
 
-function BoardView.draw(camera, viewW, viewH)
+function BoardView.draw(camera)
   love.graphics.push()
   love.graphics.translate(-camera.x, -camera.y)
 
   drawBorder()
 
-  local c1, c2, r1, r2 = BoardView.visibleRange(camera, viewW, viewH)
   local size = config.tileSize
   local lx, ly = lightScreenPos()
   shader:send("lightPos", { camera.x + lx, camera.y + ly })
@@ -73,9 +72,7 @@ function BoardView.draw(camera, viewW, viewH)
   shader:send("baseColor", theme.tile.covered)
   love.graphics.setShader(shader)
   love.graphics.setColor(1, 1, 1, 1)
-  -- All visible tiles share one rectangle. The shader finds each tile.
-  love.graphics.rectangle("fill", (c1 - 1) * size, (r1 - 1) * size,
-    (c2 - c1 + 1) * size, (r2 - r1 + 1) * size)
+  love.graphics.draw(mesh)
   love.graphics.setShader()
 
   love.graphics.pop()

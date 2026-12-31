@@ -30,7 +30,7 @@ end
 
 function love.draw()
   viewport.attach()
-  BoardView.draw(camera, config.logicalW, config.logicalH)
+  BoardView.draw(camera)
   viewport.detach()
 end
 

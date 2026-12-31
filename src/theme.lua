@@ -4,16 +4,15 @@ local theme = {}
 theme.background = { 7 / 255, 4 / 255, 13 / 255 }
 
 theme.tile = {
-  covered = { 0.74, 0.66, 0.96, 0.32 }, -- translucent lavender
+  covered = { 0.74, 0.66, 0.96, 0.20 }, -- translucent lavender
   revealed = { 0.17, 0.10, 0.38, 1.0 }, -- dark violet / indigo (not used yet)
 }
 
--- Light that orbits the screen (logical points, relative to the screen center).
+-- Light that orbits the screen center (logical points) from outside the screen.
 theme.light = {
-  radiusX = 170,
-  radiusY = 360,
+  radius = 620, -- larger than the screen's half-diagonal (~465), so the light is never on screen
   period = 10, -- seconds per orbit
-  height = 120,
+  height = 260,
 }
 
 theme.border = {
